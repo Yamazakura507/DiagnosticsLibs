@@ -1,4 +1,4 @@
-using IKP.Client.Api;
+using IKP.Client.Api.Services;
 using IKP.Client.Diagnostics.Interfaces;
 using IKP.Client.Diagnostics.Models;
 
