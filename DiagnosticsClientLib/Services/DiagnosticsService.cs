@@ -97,9 +97,50 @@ public sealed class DiagnosticsService
 
         foreach (IDiagnosticsSink sink in sinks)
         {
-            await sink.SendAsync(report, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await sink.SendAsync(report, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                Trace.TraceError("Diagnostics delivery failed for {0}: {1}", sink.GetType().FullName, exception);
+            }
         }
 
         return report;
+    }
+
+    /// <summary>
+    /// Records an unexpected exception and attempts to deliver the report without
+    /// propagating diagnostics failures to the application flow.
+    /// </summary>
+    /// <param name="exception">The exception to report.</param>
+    /// <param name="message">A concise description of the failed operation.</param>
+    /// <param name="category">The category of the failed operation.</param>
+    /// <param name="serverAddress">The address of the server used by the client.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    public async Task ReportExceptionAsync(
+        Exception exception,
+        string message,
+        string category = "General",
+        string? serverAddress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+
+        Record("Error", message, category, exception.ToString());
+
+        try
+        {
+            await CollectAndSendAsync(serverAddress, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception reportingException)
+        {
+            Trace.TraceError("Unable to create or deliver a diagnostics report: {0}", reportingException);
+        }
     }
 }
